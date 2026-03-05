@@ -1,0 +1,200 @@
+// Prisma schema for GymTracker MVP
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// CORE ENTITIES
+// ============================================================================
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String   // bcrypt hashed
+  dni       String   @unique
+  role      UserRole @default(USER)
+  isActive  Boolean  @default(true)
+
+  // Profile fields
+  firstName       String?
+  lastName        String?
+  age             Int?
+  weight          Float?  // in kg
+  height          Float?  // in cm
+  sex             Sex?
+  experienceLevel ExperienceLevel?
+  fitnessGoal     FitnessGoal?
+
+  // Relationships
+  assignedRoutine   Routine?        @relation("UserRoutine", fields: [assignedRoutineId], references: [id])
+  assignedRoutineId String?
+  workoutSessions   WorkoutSession[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([email])
+  @@index([dni])
+}
+
+model Routine {
+  id            String   @id @default(uuid())
+  name          String
+  description   String?
+  durationWeeks Int      // Duration of the routine in weeks
+
+  // Relationships
+  exercises       RoutineExercise[]
+  assignedUsers   User[]            @relation("UserRoutine")
+  workoutSessions WorkoutSession[]
+
+  createdBy String // Admin user ID who created this
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([name])
+}
+
+model Exercise {
+  id              String      @id @default(uuid())
+  name            String      @unique
+  description     String?
+  muscleGroup     MuscleGroup
+  equipmentNeeded String      // e.g., "barbell", "dumbbells", "bodyweight"
+
+  // Relationships
+  routineExercises RoutineExercise[]
+  workoutSets      WorkoutSet[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([name])
+  @@index([muscleGroup])
+}
+
+model RoutineExercise {
+  id String @id @default(uuid())
+
+  // References
+  routine    Routine  @relation(fields: [routineId], references: [id], onDelete: Cascade)
+  routineId  String
+  exercise   Exercise @relation(fields: [exerciseId], references: [id])
+  exerciseId String
+
+  // Prescribed values
+  sets        Int // Number of sets prescribed
+  reps        Int // Number of reps prescribed
+  restSeconds Int // Rest period between sets in seconds
+  dayOfWeek   Int // 1-7 (Monday-Sunday)
+  orderInDay  Int // Order of exercise within that day
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([routineId])
+  @@index([exerciseId])
+  @@index([dayOfWeek])
+}
+
+model WorkoutSession {
+  id String @id @default(uuid())
+
+  // References
+  user      User    @relation(fields: [userId], references: [id])
+  userId    String
+  routine   Routine @relation(fields: [routineId], references: [id])
+  routineId String
+
+  // Session data
+  startedAt   DateTime
+  completedAt DateTime?
+  status      WorkoutStatus @default(IN_PROGRESS)
+  notes       String?       // Optional notes for the session
+
+  // Relationships
+  sets WorkoutSet[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([routineId])
+  @@index([startedAt])
+  @@index([status])
+}
+
+model WorkoutSet {
+  id String @id @default(uuid())
+
+  // References
+  session    WorkoutSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sessionId  String
+  exercise   Exercise       @relation(fields: [exerciseId], references: [id])
+  exerciseId String
+
+  // Set data
+  weightKg      Float // Weight lifted in kilograms
+  repsCompleted Int   // Number of reps completed
+  setNumber     Int   // Which set number (1, 2, 3...)
+  effortLevel   Int?  // Optional RPE (Rate of Perceived Exertion) 1-10
+
+  createdAt DateTime @default(now())
+
+  @@index([sessionId])
+  @@index([exerciseId])
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum UserRole {
+  USER
+  ADMIN
+}
+
+enum Sex {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum ExperienceLevel {
+  BEGINNER     // 0-6 months
+  INTERMEDIATE // 6 months - 2 years
+  ADVANCED     // 2+ years
+}
+
+enum FitnessGoal {
+  MUSCLE_GAIN
+  FAT_LOSS
+  RECOMPOSITION
+  STRENGTH
+  ENDURANCE
+}
+
+enum MuscleGroup {
+  CHEST
+  BACK
+  SHOULDERS
+  BICEPS
+  TRICEPS
+  LEGS
+  CORE
+  GLUTES
+  CARDIO
+  FULL_BODY
+}
+
+enum WorkoutStatus {
+  IN_PROGRESS
+  COMPLETED
+  ABANDONED
+}
